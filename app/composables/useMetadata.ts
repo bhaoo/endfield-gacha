@@ -223,7 +223,7 @@ export const useMetadata = () => {
 
   const prefetchIcons = async (): Promise<MetadataPrefetchResult> => {
     if (isPrefetching.value) {
-      throw new Error("图标预热任务正在进行中");
+      throw new Error("图标缓存任务正在进行中");
     }
     isPrefetching.value = true;
     prefetchProgress.value = {

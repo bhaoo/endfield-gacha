@@ -66,13 +66,13 @@
         />
       </div>
 
-      <!-- 预热进度 -->
+      <!-- 缓存进度 -->
       <div
         v-if="isPrefetching && prefetchProgress"
         class="space-y-1.5 rounded-lg border border-primary/30 bg-primary/5 p-3"
       >
         <div class="flex items-center justify-between text-xs">
-          <span class="font-medium">正在预热全部六星图标...</span>
+          <span class="font-medium">正在缓存全部六星图标...</span>
           <span class="tabular-nums text-muted">
             {{ prefetchProgress.completed }} / {{ prefetchProgress.total }}（新增 {{ prefetchProgress.downloaded }} · 跳过 {{ prefetchProgress.skipped }} · 失败 {{ prefetchProgress.failed }}）
           </span>
@@ -114,7 +114,7 @@
           :disabled="isChecking || isSyncing"
           @click="onPrefetchAll"
         >
-          预热全部六星图标
+          缓存全部六星图标
         </UButton>
 
         <UButton
@@ -512,14 +512,14 @@ const onPrefetchAll = async () => {
   try {
     const res = await prefetchIcons();
     toast.add({
-      title: res.failed > 0 ? "预热部分完成" : "六星图标预热完成",
+      title: res.failed > 0 ? "缓存部分完成" : "图标缓存完成",
       description: `共 ${res.total} 张：新增下载 ${res.downloaded} 张（${formatBytes(res.downloadedBytes)}），已命中 ${res.skipped} 张${res.failed > 0 ? `，失败 ${res.failed} 张` : ""}`,
       color: res.failed > 0 ? "warning" : "success",
     });
   } catch (err) {
     toast.add({
-      title: "图标预热失败",
-      description: getErrorMessage(err, "预热六星图标失败"),
+      title: "图标缓存失败",
+      description: getErrorMessage(err, "缓存图标失败"),
       color: "error",
     });
   }
