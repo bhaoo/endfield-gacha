@@ -285,11 +285,13 @@ export interface HistoryRecord {
   charId?: string;
   weaponId?: string;
   pity: number;
+  poolPull?: number;
   isNew: boolean;
   isFree?: boolean;
   isUp?: boolean;
   poolId?: string;
   poolName?: string;
+  poolVersion?: number;
   up6Id?: string;
   up6Ids?: string[];
   // 用于跨卡池合并历史时排序

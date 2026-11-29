@@ -259,6 +259,7 @@ export const analyzeSpecialPoolData = (
   const data = filterStatisticalRecords(rawData).reverse();
 
   let globalSmallPity = 0;
+  const paidPullsByPoolId = new Map<string, number>();
 
   const results: GachaStatistics[] = [];
   let current: GachaStatistics | null = null;
@@ -326,10 +327,13 @@ export const analyzeSpecialPoolData = (
     current.totalPulls++;
 
     const isFree = !!item.isFree;
+    let currentPoolPaidPull = paidPullsByPoolId.get(item.poolId) || 0;
     if (isFree) {
       current.freePulls = (current.freePulls || 0) + 1;
     } else {
       current.paidPulls = (current.paidPulls || 0) + 1;
+      currentPoolPaidPull += 1;
+      paidPullsByPoolId.set(item.poolId, currentPoolPaidPull);
       globalSmallPity++;
     }
 
@@ -339,6 +343,7 @@ export const analyzeSpecialPoolData = (
         name: item.charName,
         charId: item.charId,
         pity: globalSmallPity,
+        poolPull: isFree ? undefined : currentPoolPaidPull,
         isNew: item.isNew,
         isFree,
         isUp: !!current.up6Id && item.charId === current.up6Id,
@@ -367,6 +372,11 @@ export const analyzeSpecialPoolData = (
   return results.reverse();
 };
 
+const parsePositivePoolVersion = (value: unknown): number | undefined => {
+  const num = Number(value);
+  return Number.isInteger(num) && num > 0 ? num : undefined;
+};
+
 /**
  * 重构寻访
  *
@@ -384,6 +394,7 @@ export const analyzeRerunPoolData = (
   const data = filterStatisticalRecords(rawData).reverse();
 
   let globalSmallPity = 0;
+  const paidPullsByPeriod = new Map<string, number>();
 
   const byPoolName = new Map<string, GachaStatistics>();
   const results: GachaStatistics[] = [];
@@ -395,6 +406,10 @@ export const analyzeRerunPoolData = (
     String(item.poolId || "").trim() ||
     POOL_NAME_MAP[RERUN_POOL_KEY] ||
     RERUN_POOL_KEY;
+
+  const resolveRecordPoolVersion = (item: EndFieldCharInfo): number | undefined =>
+    parsePositivePoolVersion(item.poolVersion) ??
+    parsePositivePoolVersion(poolInfoById[item.poolId]?.version_num);
 
   for (const item of data) {
     const poolName = resolvePoolName(item);
@@ -431,11 +446,17 @@ export const analyzeRerunPoolData = (
 
     current.totalPulls++;
 
+    const recordVersion = resolveRecordPoolVersion(item);
+    const periodKey = `${poolId || poolName}::${recordVersion ?? ""}`;
+    let currentPeriodPaidPull = paidPullsByPeriod.get(periodKey) || 0;
+
     const isFree = !!item.isFree;
     if (isFree) {
       current.freePulls = (current.freePulls || 0) + 1;
     } else {
       current.paidPulls = (current.paidPulls || 0) + 1;
+      currentPeriodPaidPull += 1;
+      paidPullsByPeriod.set(periodKey, currentPeriodPaidPull);
       globalSmallPity++;
     }
 
@@ -445,10 +466,12 @@ export const analyzeRerunPoolData = (
         name: item.charName,
         charId: item.charId,
         pity: globalSmallPity,
+        poolPull: isFree ? undefined : currentPeriodPaidPull,
         isNew: item.isNew,
         isFree,
         poolId: item.poolId,
         poolName,
+        poolVersion: recordVersion,
         gachaTs: item.gachaTs,
         seqId: item.seqId,
       });

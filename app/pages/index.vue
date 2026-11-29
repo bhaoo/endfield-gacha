@@ -194,10 +194,15 @@
                 <UIcon v-else name="i-lucide-user" class="size-5 text-muted" />
               </div>
 
-              <div class="w-24 md:w-36 min-w-0 shrink-0">
+              <div class="w-32 md:w-44 min-w-0 shrink-0">
                 <p class="truncate text-sm font-medium">{{ rec.name }}</p>
-                <p v-if="isAllSubPoolsSelected && rec.poolName" class="truncate text-xs text-muted">
-                  {{ rec.poolName }}
+                <p
+                  v-if="isSubPoolType && historyPoolLabel(rec)"
+                  class="flex min-w-0 items-center gap-1 text-xs text-muted"
+                  :title="historyPoolTitle(rec)"
+                >
+                  <span class="truncate">{{ historyPoolLabel(rec) }}</span>
+                  <span v-if="rec.poolPull" class="shrink-0 tabular-nums">[{{ rec.poolPull }}]</span>
                 </p>
               </div>
 
@@ -355,6 +360,29 @@ const subPoolLabel = (s: GachaStatistics) => {
     poolInfoById.value[s.poolId || '']?.version_num ||
     (s.latestPoolVersion ? String(s.latestPoolVersion) : '')
   return s.poolType === RERUN_POOL_KEY && versionNum ? `${s.poolName}#${versionNum}` : s.poolName
+}
+
+const resolvePositiveVersion = (value: unknown): string => {
+  const num = Number(value)
+  return Number.isInteger(num) && num > 0 ? String(num) : ''
+}
+
+// 6★ 历史记录单条卡池名：重构寻访按记录自身复刻版本附带 #N 后缀，缺失时回退 poolInfo.version_num
+const historyPoolLabel = (rec: HistoryRecord): string => {
+  const poolName = String(rec.poolName || '').trim()
+  if (!poolName) return ''
+  if (!isRerunPoolType.value) return poolName
+
+  const versionNum =
+    resolvePositiveVersion(rec.poolVersion) ||
+    resolvePositiveVersion(poolInfoById.value[rec.poolId || '']?.version_num)
+  return versionNum ? `${poolName}#${versionNum}` : poolName
+}
+
+const historyPoolTitle = (rec: HistoryRecord): string => {
+  const label = historyPoolLabel(rec)
+  if (!label) return ''
+  return rec.poolPull ? `${label} [${rec.poolPull}]` : label
 }
 
 // 当前类型下「全部卡池」的聚合视图
