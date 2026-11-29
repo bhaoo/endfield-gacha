@@ -6,6 +6,8 @@ use std::{thread, time::Duration};
 use tauri::command;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
+mod metadata;
+mod proxy;
 mod webdav;
 
 #[cfg(target_os = "linux")]
@@ -90,7 +92,7 @@ pub(crate) fn get_record_path(uid: &str) -> Result<PathBuf, String> {
     Ok(gacha_dir.join(format!("{}.json", uid)))
 }
 
-fn get_pool_info_path() -> Result<PathBuf, String> {
+pub(crate) fn get_pool_info_path() -> Result<PathBuf, String> {
     let root = get_userdata_dir()?;
     let gacha_dir = root.join("gachaData");
 
@@ -101,7 +103,7 @@ fn get_pool_info_path() -> Result<PathBuf, String> {
     Ok(gacha_dir.join("poolInfo.json"))
 }
 
-fn default_pool_info() -> serde_json::Value {
+pub(crate) fn default_pool_info() -> serde_json::Value {
     serde_json::json!([
         {
             "pool_gacha_type": "char",
@@ -933,6 +935,9 @@ fn get_os() -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("arkdata", |ctx, request, responder| {
+            metadata::handle_asset_protocol(ctx.app_handle().clone(), request, responder);
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_fs::init())
@@ -956,7 +961,16 @@ pub fn run() {
             webdav::webdav_test_connection,
             webdav::webdav_sync_account,
             webdav::webdav_list_restore_accounts,
-            webdav::webdav_restore_accounts
+            webdav::webdav_restore_accounts,
+            metadata::metadata_get_snapshot,
+            metadata::metadata_check_update,
+            metadata::metadata_sync_core,
+            metadata::metadata_prefetch_icons,
+            metadata::metadata_probe_sources,
+            metadata::metadata_test_source,
+            metadata::metadata_clear_image_cache,
+            proxy::proxy_test_connection,
+            proxy::fetch_latest_github_release
         ])
         .setup(|app| {
             #[cfg(any(target_os = "linux", target_os = "macos"))]

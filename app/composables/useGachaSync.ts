@@ -54,6 +54,7 @@ export const useGachaSync = () => {
     poolInfo,
     poolInfoById,
     loadPoolInfo,
+    reloadPoolInfo,
     ensureCharPoolInfoForPoolIds,
     ensureWeaponPoolInfoForPoolId,
   } =
@@ -368,6 +369,7 @@ export const useGachaSync = () => {
     charStatistics,
     weaponStatistics,
     poolInfoById,
+    reloadPoolInfo,
     charRerunInfo,
     weaponRerunInfo,
     isSyncing,

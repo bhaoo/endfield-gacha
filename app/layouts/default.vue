@@ -53,6 +53,7 @@ const { charRecords, weaponRecords, isSyncing, syncProgress, loadCharData, loadW
 const { loadConfig, currentUser: uid } = useUserStore();
 const { isWindows, detect: detectPlatform } = usePlatform();
 const { checkForUpdate } = useUpdate();
+const { checkAndSyncOnStartup } = useMetadata();
 const isUserDataLoading = useState<boolean>('gacha-user-data-loading', () => false)
 let userDataLoadSeq = 0
 
@@ -149,6 +150,8 @@ onMounted(async () => {
   await invoke('ensure_pool_info_defaults').catch(console.error)
   await detectPlatform();
   await loadConfig();
+
+  checkAndSyncOnStartup().catch(console.error);
 
   if (!isWindows.value && isSystemUid(uid.value)) {
     uid.value = 'none';

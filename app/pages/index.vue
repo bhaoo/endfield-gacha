@@ -181,13 +181,15 @@
               :key="rec.name + idx"
               class="flex items-center gap-3 py-2.5"
             >
-              <!-- 头像（按 charId 匹配，缺失回退 user 图标） -->
+              <!-- 头像（按 charId 匹配元数据缓存，缺失回退 user 图标） -->
               <div class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-elevated/50">
                 <img
                   v-if="charAvatar(rec)"
                   :src="charAvatar(rec)"
                   :alt="rec.name"
+                  loading="lazy"
                   class="size-full object-cover object-top"
+                  @error="markAssetFailed('char', rec.charId)"
                 />
                 <UIcon v-else name="i-lucide-user" class="size-5 text-muted" />
               </div>
@@ -275,21 +277,8 @@ const POOL_IMAGE_MAP: Record<string, string> = {
   [RERUN_POOL_KEY]: specialPoolImg
 }
 
-// 角色头像预加载
-const avatarModules = import.meta.glob<string>('~/assets/images/character/*.png', {
-  eager: true,
-  query: '?url',
-  import: 'default'
-})
-
-const AVATAR_MAP: Record<string, string> = Object.fromEntries(
-  Object.entries(avatarModules).map(([path, url]) => [
-    path.split('/').pop()!.replace(/\.png$/, ''),
-    url,
-  ]),
-)
-
-const charAvatar = (rec: HistoryRecord) => (rec.charId ? AVATAR_MAP[rec.charId] || '' : '')
+const { getCharIconUrl, markAssetFailed } = useMetadata()
+const charAvatar = (rec: HistoryRecord) => getCharIconUrl(rec.charId)
 
 const { charStatistics, poolInfoById } = useGachaSync()
 const { currentUser: uid } = useUserStore()
@@ -360,9 +349,11 @@ const poolOptions = computed(() => {
   ]
 })
 
-// 重构寻访卡池名带版本后缀（如「河流的女儿#2」），版本号取自 poolInfo
+// 重构寻访卡池名带版本后缀（如「河流的女儿#2」），优先取 poolInfo.version_num，缺失回退记录内的 poolVersion
 const subPoolLabel = (s: GachaStatistics) => {
-  const versionNum = poolInfoById.value[s.poolId || '']?.version_num
+  const versionNum =
+    poolInfoById.value[s.poolId || '']?.version_num ||
+    (s.latestPoolVersion ? String(s.latestPoolVersion) : '')
   return s.poolType === RERUN_POOL_KEY && versionNum ? `${s.poolName}#${versionNum}` : s.poolName
 }
 

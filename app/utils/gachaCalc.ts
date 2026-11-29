@@ -425,6 +425,9 @@ export const analyzeRerunPoolData = (
 
     const poolId = String(item.poolId || "").trim();
     if (poolId) current.poolId = poolId;
+    if (typeof item.poolVersion === "number" && Number.isFinite(item.poolVersion) && item.poolVersion > 0) {
+      current.latestPoolVersion = item.poolVersion;
+    }
 
     current.totalPulls++;
 
@@ -628,6 +631,7 @@ export const analyzeWeaponPoolData = (
 
       historyRecords.push({
         name: item.weaponName,
+        weaponId: item.weaponId,
         pity: pullsSinceLast6,
         isNew: item.isNew,
         isUp: !!up6Id && item.weaponId === up6Id,

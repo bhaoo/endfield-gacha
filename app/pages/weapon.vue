@@ -166,6 +166,19 @@
               :key="rec.name + idx"
               class="flex items-center gap-3 py-2.5"
             >
+              <!-- 武器图标（按 weaponId 匹配元数据缓存，缺失回退 swords 图标） -->
+              <div class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-elevated/50">
+                <img
+                  v-if="weaponIcon(rec)"
+                  :src="weaponIcon(rec)"
+                  :alt="rec.name"
+                  loading="lazy"
+                  class="size-full object-contain p-0.5"
+                  @error="markAssetFailed('weapon', rec.weaponId)"
+                />
+                <UIcon v-else name="i-lucide-swords" class="size-5 text-muted" />
+              </div>
+
               <div class="w-28 md:w-40 min-w-0 shrink-0">
                 <p class="truncate text-sm font-medium">{{ rec.name }}</p>
                 <p v-if="isAllSelected && rec.poolName" class="truncate text-xs text-muted">
@@ -241,6 +254,9 @@ const onMouseEnter = () => mouseInside.value = true;
 const onMouseLeave = () =>  mouseInside.value = false;
 
 const ALL_POOLS_VALUE = '__all__'
+
+const { getWeaponIconUrl, markAssetFailed } = useMetadata()
+const weaponIcon = (rec: HistoryRecord) => getWeaponIconUrl(rec.weaponId)
 
 const { weaponStatistics } = useGachaSync()
 const { currentUser: uid } = useUserStore()

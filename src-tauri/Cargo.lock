@@ -18,6 +18,7 @@ dependencies = [
  "tauri-plugin-http",
  "tauri-plugin-log",
  "tauri-plugin-opener",
+ "tokio",
 ]
 
 [[package]]
