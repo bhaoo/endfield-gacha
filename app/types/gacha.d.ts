@@ -21,6 +21,128 @@ export interface AppConfig {
   updateSeenVersion?: string;
   webdav?: WebDavConfig;
   webdavState?: Record<string, WebDavStateItem>;
+  metadata?: MetadataConfig;
+  proxy?: ProxyConfig;
+}
+
+export type ProxyMode = 'system' | 'custom' | 'direct';
+
+export interface ProxyModulesConfig {
+  metadata: boolean;
+  update: boolean;
+}
+
+export interface ProxyConfig {
+  mode: ProxyMode;
+  url: string;
+  modules: ProxyModulesConfig;
+}
+
+export interface ProxyTestResult {
+  ok: boolean;
+  mode: string;
+  targetUrl: string;
+  statusCode: number | null;
+  latencyMs: number | null;
+  error: string | null;
+}
+
+export interface MetadataSourceConfig {
+  id: string;
+  name: string;
+  baseUrl: string;
+  enabled: boolean;
+  builtin?: boolean;
+}
+
+export interface MetadataConfig {
+  mode: 'auto' | 'manual';
+  selectedSourceId: string;
+  disabledBuiltinIds: string[];
+  customSources: MetadataSourceConfig[];
+}
+
+export interface SourceProbeResult {
+  id: string;
+  name: string;
+  baseUrl: string;
+  ok: boolean;
+  latencyMs: number | null;
+  packageVersion: string | null;
+  error: string | null;
+  checkedAt: string;
+}
+
+export interface MetadataCacheStats {
+  cachedCount: number;
+  totalCount: number;
+  cachedBytes: number;
+  totalBytes: number;
+}
+
+export interface MetadataSnapshot {
+  hasLocalManifest: boolean;
+  packageVersion: string;
+  generatedAt: string;
+  metadataChecksum: string;
+  activeSourceId: string;
+  activeSourceName: string;
+  lastCheckedAt: string;
+  lastSyncedAt: string;
+  lastError: string;
+  sources: MetadataSourceConfig[];
+  sourceProbes: SourceProbeResult[];
+  charIconHashes: Record<string, string>;
+  weaponIconHashes: Record<string, string>;
+  cacheStats: MetadataCacheStats;
+}
+
+export interface MetadataCheckUpdateResult {
+  hasUpdate: boolean;
+  isFirstInit: boolean;
+  localVersion: string;
+  remoteVersion: string;
+  activeSourceId: string;
+  activeSourceName: string;
+  sourceProbes: SourceProbeResult[];
+}
+
+export interface MetadataSyncCoreResult {
+  updated: boolean;
+  poolInfoUpdated: boolean;
+  poolInfoAdded: number;
+  poolInfoPatched: number;
+  refreshedImages: number;
+  prunedImages: number;
+  snapshot: MetadataSnapshot;
+}
+
+export interface MetadataPrefetchProgress {
+  completed: number;
+  total: number;
+  skipped: number;
+  downloaded: number;
+  failed: number;
+  downloadedBytes: number;
+}
+
+export interface MetadataPrefetchResult {
+  total: number;
+  skipped: number;
+  downloaded: number;
+  failed: number;
+  downloadedBytes: number;
+  snapshot: MetadataSnapshot;
+}
+
+export interface MetadataTestSourceResult {
+  ok: boolean;
+  normalizedBaseUrl: string;
+  manifestUrl: string;
+  latencyMs: number | null;
+  packageVersion: string | null;
+  fileCount: number | null;
+  error: string | null;
 }
 
 export interface WebDavConfig {
@@ -161,12 +283,15 @@ export interface EndFieldGachaData {
 export interface HistoryRecord {
   name: string;
   charId?: string;
+  weaponId?: string;
   pity: number;
+  poolPull?: number;
   isNew: boolean;
   isFree?: boolean;
   isUp?: boolean;
   poolId?: string;
   poolName?: string;
+  poolVersion?: number;
   up6Id?: string;
   up6Ids?: string[];
   // 用于跨卡池合并历史时排序
@@ -198,6 +323,8 @@ export interface GachaStatistics {
   bigPityRemaining?: number;
   /** 重构类型卡池官方累计寻访次数 */
   officialTotalCount?: number;
+  /** 重构寻访记录中的最新卡池版本号（poolInfo 缺少 version_num 时回退使用） */
+  latestPoolVersion?: number;
   up6Id?: string;
   up6Ids?: string[];
   gotUp6?: boolean;

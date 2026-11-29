@@ -25,6 +25,8 @@ struct AppConfigData {
     webdav: WebDavConfigData,
     #[serde(default)]
     webdav_state: HashMap<String, WebDavStateItem>,
+    #[serde(flatten)]
+    extra: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1804,4 +1806,37 @@ pub async fn webdav_restore_accounts(keys: Vec<String>) -> Result<WebDavRestoreR
         restored,
         current_user: config.current_user,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_app_config_preserves_metadata_extra_fields() {
+        let input = json!({
+            "users": [],
+            "currentUser": "none",
+            "theme": "dark",
+            "metadata": {
+                "mode": "manual",
+                "selectedSourceId": "custom-s3",
+                "customSources": [
+                    {
+                        "id": "custom-s3",
+                        "name": "My S3",
+                        "baseUrl": "https://s3.example.com/bucket/prefix",
+                        "enabled": true
+                    }
+                ]
+            }
+        });
+        let parsed: AppConfigData = serde_json::from_value(input).unwrap();
+        let output = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(output["metadata"]["mode"], "manual");
+        assert_eq!(
+            output["metadata"]["customSources"][0]["baseUrl"],
+            "https://s3.example.com/bucket/prefix"
+        );
+    }
 }

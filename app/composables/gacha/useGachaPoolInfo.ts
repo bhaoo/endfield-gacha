@@ -2,7 +2,11 @@ import { fetch } from "@tauri-apps/plugin-http";
 import { invoke } from "@tauri-apps/api/core";
 import type { Ref } from "vue";
 import type { PoolInfoEntry } from "~/types/gacha";
-import { resolveWeaponPoolType, toUp6IdList } from "~/utils/gachaCalc";
+import {
+  resolveWeaponPoolType,
+  toUp6IdList,
+  WEAPON_RERUN_POOL_TYPE,
+} from "~/utils/gachaCalc";
 
 export const useGachaPoolInfo = (params: { userAgent: Ref<string> }) => {
   const poolInfoLoaded = ref(false);
@@ -74,8 +78,8 @@ export const useGachaPoolInfo = (params: { userAgent: Ref<string> }) => {
     return findUp6IdsByNames(all, up6Name ? [up6Name] : []);
   };
 
-  const loadPoolInfo = async () => {
-    if (poolInfoLoaded.value) return;
+  const loadPoolInfo = async (force = false) => {
+    if (poolInfoLoaded.value && !force) return;
     try {
       const data = await invoke<any>("read_pool_info");
       const raw: any[] = Array.isArray(data) ? data : [];
@@ -98,6 +102,33 @@ export const useGachaPoolInfo = (params: { userAgent: Ref<string> }) => {
     } finally {
       poolInfoLoaded.value = true;
     }
+  };
+
+  const reloadPoolInfo = async () => {
+    await loadPoolInfo(true);
+  };
+
+  const mergeOfficialPoolEntry = (
+    existing: PoolInfoEntry | undefined,
+    incoming: PoolInfoEntry,
+  ): PoolInfoEntry => {
+    if (!existing) return incoming;
+    const mergedUp6Ids =
+      (incoming.up6_ids || []).length > 1
+        ? incoming.up6_ids
+        : (existing.up6_ids || []).length > 0
+          ? existing.up6_ids
+          : incoming.up6_ids;
+    const isMultiUp = (mergedUp6Ids || []).length > 1;
+    return {
+      pool_id: existing.pool_id || incoming.pool_id,
+      pool_gacha_type: incoming.pool_gacha_type || existing.pool_gacha_type,
+      pool_name: incoming.pool_name || existing.pool_name,
+      pool_type: incoming.pool_type || existing.pool_type,
+      up6_id: isMultiUp ? "" : incoming.up6_id || existing.up6_id,
+      up6_ids: mergedUp6Ids && mergedUp6Ids.length > 0 ? mergedUp6Ids : undefined,
+      version_num: incoming.version_num || existing.version_num,
+    };
   };
 
   const savePoolInfo = async () => {
@@ -213,7 +244,14 @@ export const useGachaPoolInfo = (params: { userAgent: Ref<string> }) => {
     let changed = false;
     for (const poolId of uniq) {
       const existing = poolInfoById.value[poolId];
-      if (existing?.up6_id || (existing?.up6_ids || []).length > 0) continue;
+      if (existing) {
+        const hasUp = Boolean(existing.up6_id) || (existing.up6_ids || []).length > 0;
+        const isRerun = existing.pool_type === "rerun" || poolId.startsWith("rerun");
+        const isExtra = existing.pool_type === "extra" || poolId.startsWith("joint_");
+        const needsRerunVersion = isRerun && !String(existing.version_num || "").trim();
+        const needsExtraMultiUp = isExtra && (existing.up6_ids || []).length <= 1;
+        if (hasUp && !needsRerunVersion && !needsExtraMultiUp) continue;
+      }
 
       const entry = await fetchCharPoolInfoFromApi(
         p.provider,
@@ -223,9 +261,10 @@ export const useGachaPoolInfo = (params: { userAgent: Ref<string> }) => {
       );
       if (!entry) continue;
 
+      const merged = mergeOfficialPoolEntry(existing, entry);
       const idx = (poolInfo.value || []).findIndex((x) => x.pool_id === poolId);
-      if (idx >= 0) poolInfo.value.splice(idx, 1, entry);
-      else poolInfo.value.push(entry);
+      if (idx >= 0) poolInfo.value.splice(idx, 1, merged);
+      else poolInfo.value.push(merged);
       changed = true;
     }
 
@@ -245,8 +284,11 @@ export const useGachaPoolInfo = (params: { userAgent: Ref<string> }) => {
     const existing = (poolInfo.value || []).find(
       (x) => x?.pool_id === poolId && x?.pool_gacha_type === "weapon",
     );
-    // pool_type 读取时已按 poolId 重算，无需再比对；仅 UP 缺失时才重新拉取
-    if (existing && String(existing.up6_id || "").trim()) return;
+    const isRerun = resolveWeaponPoolType(poolId) === WEAPON_RERUN_POOL_TYPE;
+    const hasUp = Boolean(String(existing?.up6_id || "").trim());
+    const needsRerunVersion = isRerun && !String(existing?.version_num || "").trim();
+    // 仅 UP 缺失或重构武器池缺少 version_num 时才重新拉取
+    if (existing && hasUp && !needsRerunVersion) return;
 
     const entry = await fetchWeaponPoolInfoFromApi({
       provider: p.provider,
@@ -256,11 +298,12 @@ export const useGachaPoolInfo = (params: { userAgent: Ref<string> }) => {
     });
     if (!entry) return;
 
+    const merged = mergeOfficialPoolEntry(existing, entry);
     const idx = (poolInfo.value || []).findIndex(
       (x) => x?.pool_id === poolId && x?.pool_gacha_type === "weapon",
     );
-    if (idx >= 0) poolInfo.value.splice(idx, 1, entry);
-    else poolInfo.value.push(entry);
+    if (idx >= 0) poolInfo.value.splice(idx, 1, merged);
+    else poolInfo.value.push(merged);
 
     await savePoolInfo();
   };
@@ -269,6 +312,7 @@ export const useGachaPoolInfo = (params: { userAgent: Ref<string> }) => {
     poolInfo,
     poolInfoById,
     loadPoolInfo,
+    reloadPoolInfo,
     ensureCharPoolInfoForPoolIds,
     ensureWeaponPoolInfoForPoolId,
   };

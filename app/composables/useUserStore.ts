@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppConfig, User, WebDavConfig, WebDavStateItem } from "~/types/gacha";
+import type {
+  AppConfig,
+  MetadataConfig,
+  ProxyConfig,
+  User,
+  WebDavConfig,
+  WebDavStateItem,
+} from "~/types/gacha";
 import {
   isSystemUid,
 } from "~/utils/systemAccount";
@@ -13,6 +20,22 @@ const createDefaultWebDavConfig = (): WebDavConfig => ({
   silentAutoSync: true,
 });
 
+const createDefaultMetadataConfig = (): MetadataConfig => ({
+  mode: "auto",
+  selectedSourceId: "arkmetadata-github",
+  disabledBuiltinIds: [],
+  customSources: [],
+});
+
+const createDefaultProxyConfig = (): ProxyConfig => ({
+  mode: "system",
+  url: "",
+  modules: {
+    metadata: true,
+    update: true,
+  },
+});
+
 export const useUserStore = () => {
   const userList = useState<User[]>("global-user-list", () => []);
   const { isWindows } = usePlatform();
@@ -21,6 +44,8 @@ export const useUserStore = () => {
   const savabled = useState<boolean>("global-savabled", () => false);
   const webdavConfig = useState<WebDavConfig>("global-webdav-config", createDefaultWebDavConfig);
   const webdavState = useState<Record<string, WebDavStateItem>>("global-webdav-state", () => ({}));
+  const metadataConfig = useState<MetadataConfig>("global-metadata-config", createDefaultMetadataConfig);
+  const proxyConfig = useState<ProxyConfig>("global-proxy-config", createDefaultProxyConfig);
 
   const getUserKey = (u: User) =>
     u.key || (u.roleId?.roleId ? `${u.uid}_${u.roleId.roleId}` : u.uid);
@@ -92,6 +117,24 @@ export const useUserStore = () => {
         ...(config.webdav || {}),
       };
       webdavState.value = config.webdavState || {};
+      metadataConfig.value = {
+        ...createDefaultMetadataConfig(),
+        ...(config.metadata || {}),
+        disabledBuiltinIds: Array.isArray(config.metadata?.disabledBuiltinIds)
+          ? config.metadata.disabledBuiltinIds
+          : [],
+        customSources: Array.isArray(config.metadata?.customSources)
+          ? config.metadata.customSources
+          : [],
+      };
+      proxyConfig.value = {
+        ...createDefaultProxyConfig(),
+        ...(config.proxy || {}),
+        modules: {
+          ...createDefaultProxyConfig().modules,
+          ...(config.proxy?.modules || {}),
+        },
+      };
     } catch (e) {
       console.error("加载配置失败", e);
       userList.value = [];
@@ -99,6 +142,8 @@ export const useUserStore = () => {
       updateSeenVersion.value = "";
       webdavConfig.value = createDefaultWebDavConfig();
       webdavState.value = {};
+      metadataConfig.value = createDefaultMetadataConfig();
+      proxyConfig.value = createDefaultProxyConfig();
     } finally {
       savabled.value = true;
     }
@@ -110,6 +155,8 @@ export const useUserStore = () => {
       return false;
     }
     try {
+      const rawMeta = toRaw(metadataConfig.value) || createDefaultMetadataConfig();
+      const rawProxy = toRaw(proxyConfig.value) || createDefaultProxyConfig();
       const configData: AppConfig = {
         users: toRaw(userList.value),
         currentUser: currentUser.value,
@@ -120,6 +167,21 @@ export const useUserStore = () => {
           ...(toRaw(webdavConfig.value) || {}),
         },
         webdavState: toRaw(webdavState.value) || {},
+        metadata: {
+          ...createDefaultMetadataConfig(),
+          ...rawMeta,
+          disabledBuiltinIds: [...(rawMeta.disabledBuiltinIds || [])],
+          customSources: (rawMeta.customSources || []).map((s) => ({ ...toRaw(s) })),
+        },
+        proxy: {
+          ...createDefaultProxyConfig(),
+          ...rawProxy,
+          url: String(rawProxy.url || "").trim(),
+          modules: {
+            ...createDefaultProxyConfig().modules,
+            ...(toRaw(rawProxy.modules) || {}),
+          },
+        },
       };
       await invoke("save_config", { data: configData });
       console.log("配置已同步到硬盘");
@@ -180,6 +242,8 @@ export const useUserStore = () => {
     saveConfig,
     webdavConfig,
     webdavState,
+    metadataConfig,
+    proxyConfig,
     getUserKey,
   };
 };

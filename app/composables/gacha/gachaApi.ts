@@ -12,6 +12,17 @@ import {
 } from "~/utils/gachaCalc";
 import { compareSeqId } from "~/utils/seqId";
 
+export type SyncStatus = "success" | "partial_failed" | "all_failed";
+
+export type SyncResult = {
+  count: number;
+  status: SyncStatus;
+  failedPools: string[];
+  totalPools: number;
+  failureReason?: string;
+  warnings: string[]; // 累计次数接口不可用时使用
+};
+
 /** `/api/record/weapon/pool` 响应体分组字段 */
 type WeaponPoolListItem = {
   poolId: string;
@@ -56,23 +67,12 @@ export const createGachaApi = (deps: {
     counts: RerunCountMap,
   ) => Promise<void>;
 }) => {
-  type SyncStatus = "success" | "partial_failed" | "all_failed";
-
   type PaginatedFetchResult<T extends GachaItem> = {
     data: T[];
     failed: boolean;
     successfulPages: number;
     failedPage: number | null;
     failureReason?: string;
-  };
-
-  type SyncResult = {
-    count: number;
-    status: SyncStatus;
-    failedPools: string[];
-    totalPools: number;
-    failureReason?: string;
-    warnings: string[]; // 累计次数接口不可用时使用
   };
 
   const MAX_PAGE_RETRY = 3;

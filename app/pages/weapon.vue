@@ -17,7 +17,7 @@
   <div v-else-if="typeGroups.length === 0" class="py-16 text-center text-muted">
     <p class="mb-2 text-4xl">🎴</p>
     <p class="text-lg font-medium">暂无武器申领数据</p>
-    <p class="mt-1 text-sm">请先点击「同步最新数据」获取申领记录。</p>
+    <p class="mt-1 text-sm">请先点击左侧「同步」获取干员与武器记录。</p>
   </div>
 
   <div v-else class="flex flex-col gap-4 md:h-full md:min-h-0 md:flex-row md:overflow-hidden">
@@ -166,6 +166,19 @@
               :key="rec.name + idx"
               class="flex items-center gap-3 py-2.5"
             >
+              <!-- 武器图标（按 weaponId 匹配元数据缓存，缺失回退 swords 图标） -->
+              <div class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-elevated/50">
+                <img
+                  v-if="weaponIcon(rec)"
+                  :src="weaponIcon(rec)"
+                  :alt="rec.name"
+                  loading="lazy"
+                  class="size-full object-contain p-0.5"
+                  @error="markAssetFailed('weapon', rec.weaponId)"
+                />
+                <UIcon v-else name="i-lucide-swords" class="size-5 text-muted" />
+              </div>
+
               <div class="w-28 md:w-40 min-w-0 shrink-0">
                 <p class="truncate text-sm font-medium">{{ rec.name }}</p>
                 <p v-if="isAllSelected && rec.poolName" class="truncate text-xs text-muted">
@@ -207,13 +220,13 @@
         <p class="mt-3 text-sm">
           当前选择的账号为 <b>{{ systemLabel }}</b>，即从客户端 WebView 日志中获取申领记录数据。
         </p>
-        <p class="mt-1 text-sm">请先在游戏内打开一次申领记录页，再点击「同步最新数据」。</p>
+        <p class="mt-1 text-sm">请先在游戏内打开一次申领记录页，再点击左侧「同步」。</p>
       </div>
 
       <div v-else class="py-16 text-center text-muted">
         <p class="mb-2 text-4xl">⚔️</p>
         <p class="text-lg font-medium">暂无武器抽卡数据</p>
-        <p class="mt-1 text-sm">请先点击「同步最新数据」获取申领记录。</p>
+        <p class="mt-1 text-sm">请先点击左侧「同步」获取干员与武器记录。</p>
       </div>
     </div>
   </div>
@@ -241,6 +254,9 @@ const onMouseEnter = () => mouseInside.value = true;
 const onMouseLeave = () =>  mouseInside.value = false;
 
 const ALL_POOLS_VALUE = '__all__'
+
+const { getWeaponIconUrl, markAssetFailed } = useMetadata()
+const weaponIcon = (rec: HistoryRecord) => getWeaponIconUrl(rec.weaponId)
 
 const { weaponStatistics } = useGachaSync()
 const { currentUser: uid } = useUserStore()
