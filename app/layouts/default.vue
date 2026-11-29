@@ -11,7 +11,7 @@
             <SelectAccount v-model="uid"></SelectAccount>
             <USeparator v-if="isSyncing && syncProgress.poolName" orientation="vertical" class="h-6 mx-2" />
             <UBadge v-if="isSyncing && syncProgress.poolName" color="neutral" variant="outline">
-              正在获取：{{ syncProgress.poolName }} · 第 {{ syncProgress.page }} 页
+              正在获取{{ syncProgressTypeLabel }}：{{ syncProgress.poolName }} · 第 {{ syncProgress.page }} 页
             </UBadge>
           </div>
 
@@ -49,6 +49,12 @@ import { invoke } from '@tauri-apps/api/core';
 import { isSystemUid } from '~/utils/systemAccount'
 
 const { charRecords, weaponRecords, isSyncing, syncProgress, loadCharData, loadWeaponData } = useGachaSync();
+
+const syncProgressTypeLabel = computed(() => {
+  if (syncProgress.value.type === 'char') return '干员'
+  if (syncProgress.value.type === 'weapon') return '武器'
+  return ''
+})
 
 const { loadConfig, currentUser: uid } = useUserStore();
 const { isWindows, detect: detectPlatform } = usePlatform();

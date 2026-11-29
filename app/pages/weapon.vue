@@ -17,7 +17,7 @@
   <div v-else-if="typeGroups.length === 0" class="py-16 text-center text-muted">
     <p class="mb-2 text-4xl">🎴</p>
     <p class="text-lg font-medium">暂无武器申领数据</p>
-    <p class="mt-1 text-sm">请先点击「同步最新数据」获取申领记录。</p>
+    <p class="mt-1 text-sm">请先点击左侧「同步」获取干员与武器记录。</p>
   </div>
 
   <div v-else class="flex flex-col gap-4 md:h-full md:min-h-0 md:flex-row md:overflow-hidden">
@@ -220,13 +220,13 @@
         <p class="mt-3 text-sm">
           当前选择的账号为 <b>{{ systemLabel }}</b>，即从客户端 WebView 日志中获取申领记录数据。
         </p>
-        <p class="mt-1 text-sm">请先在游戏内打开一次申领记录页，再点击「同步最新数据」。</p>
+        <p class="mt-1 text-sm">请先在游戏内打开一次申领记录页，再点击左侧「同步」。</p>
       </div>
 
       <div v-else class="py-16 text-center text-muted">
         <p class="mb-2 text-4xl">⚔️</p>
         <p class="text-lg font-medium">暂无武器抽卡数据</p>
-        <p class="mt-1 text-sm">请先点击「同步最新数据」获取申领记录。</p>
+        <p class="mt-1 text-sm">请先点击左侧「同步」获取干员与武器记录。</p>
       </div>
     </div>
   </div>
