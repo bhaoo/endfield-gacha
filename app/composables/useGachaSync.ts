@@ -1,6 +1,6 @@
 ﻿import { invoke } from "@tauri-apps/api/core";
 import type { AppConfig, User } from "~/types/gacha";
-import type { GachaAuth } from "~/composables/gacha";
+import type { GachaAuth, SyncResult, SyncStatus } from "~/composables/gacha";
 import {
   isSystemUid,
   systemUidLabel,
@@ -54,6 +54,7 @@ export const useGachaSync = () => {
     poolInfo,
     poolInfoById,
     loadPoolInfo,
+    reloadPoolInfo,
     ensureCharPoolInfoForPoolIds,
     ensureWeaponPoolInfoForPoolId,
   } =
@@ -112,13 +113,67 @@ export const useGachaSync = () => {
     weaponRerunInfo,
   });
 
+  const resolveStopSeqId = async (
+    targetUid: string,
+    type: "char" | "weapon",
+    full?: boolean,
+  ) => {
+    if (full) return "";
+    const metaSeqId = await readMaxSeqIdFromMeta(targetUid, type);
+    if (metaSeqId) return metaSeqId;
+    // 旧数据文件可能未写入 max_seqid，从原始记录计算水位
+    return await getGlobalMaxSeqIdFromRaw(targetUid, type);
+  };
+
+  const runSyncStep = async (
+    label: string,
+    runner: () => Promise<SyncResult>,
+  ): Promise<SyncResult> => {
+    try {
+      return await runner();
+    } catch (err: any) {
+      console.error(`[${label}] 执行异常:`, err);
+      return {
+        count: 0,
+        status: "all_failed",
+        failedPools: [label],
+        totalPools: 1,
+        failureReason: String(err?.message || err || "未知错误"),
+        warnings: [],
+      };
+    }
+  };
+
+  const resolveCombinedStatus = (
+    charStatus: SyncStatus,
+    weaponStatus: SyncStatus,
+  ): SyncStatus => {
+    if (charStatus === "success" && weaponStatus === "success") return "success";
+    if (charStatus === "all_failed" && weaponStatus === "all_failed") {
+      return "all_failed";
+    }
+    return "partial_failed";
+  };
+
+  const formatAddedSummary = (charCount: number, weaponCount: number) => {
+    if (charCount > 0 && weaponCount > 0) {
+      return `新增干员 ${charCount} 条、武器 ${weaponCount} 条记录`;
+    }
+    if (charCount > 0) {
+      return `新增干员 ${charCount} 条记录（武器暂无新增）`;
+    }
+    if (weaponCount > 0) {
+      return `新增武器 ${weaponCount} 条记录（干员暂无新增）`;
+    }
+    return "";
+  };
+
   const handleSync = async (
     uid: string,
-    type: "char" | "weapon" = "char",
     options?: { full?: boolean },
   ) => {
     if (isSyncing.value) return;
-    const actionLabel = options?.full ? "全量备份" : "同步";
+    const actionLabel = options?.full ? "全量同步" : "同步";
     activeSyncActionLabel.value = actionLabel;
     if (!uid || uid === "none") {
       showToast(`${actionLabel}失败`, "请先选择一个账号");
@@ -177,12 +232,12 @@ export const useGachaSync = () => {
     const systemSyncUid = isSystemUid(uid) ? uid : logSystemUid;
 
     isSyncing.value = true;
-    syncProgress.value = { type, poolName: "", page: 0 };
+    syncProgress.value = { type: "char", poolName: "", page: 0 };
     showToast(
       `${actionLabel}开始`,
       options?.full
-        ? `将全量获取${type === "char" ? "干员" : "武器"}数据（耗时较长），用于补齐近90天内的本地缺失的记录。`
-        : `正在获取${type === "char" ? "干员" : "武器"}数据...`,
+        ? "将全量获取干员与武器数据（耗时较长），用于补齐近90天内本地缺失的记录。"
+        : "正在获取干员与武器数据...",
     );
 
     try {
@@ -273,80 +328,108 @@ export const useGachaSync = () => {
       }
       if (!auth) throw new Error("Token 获取失败，请重新登录");
 
-      const useWatermark = !options?.full;
-      let stopSeqId = useWatermark
-        ? await readMaxSeqIdFromMeta(effectiveUid, type)
-        : "";
-      if (useWatermark && !stopSeqId) {
-        // fallback: 旧数据文件可能未写入 max_seqid
-        stopSeqId = await getGlobalMaxSeqIdFromRaw(effectiveUid, type);
+      // 阶段一：同步干员并立即刷新本地干员数据
+      const charResult = await runSyncStep("干员同步", async () => {
+        const stopSeqId = await resolveStopSeqId(
+          effectiveUid,
+          "char",
+          options?.full,
+        );
+        return await syncCharacters(
+          effectiveUid,
+          auth.u8Token,
+          auth.provider,
+          auth.serverId,
+          { stopSeqId },
+        );
+      });
+      await loadUserData(effectiveUid, "char");
+
+      // 阶段二：同步武器并立即刷新本地武器数据
+      const weaponResult = await runSyncStep("武器同步", async () => {
+        const stopSeqId = await resolveStopSeqId(
+          effectiveUid,
+          "weapon",
+          options?.full,
+        );
+        return await syncWeapons(
+          effectiveUid,
+          auth.u8Token,
+          auth.provider,
+          auth.serverId,
+          { stopSeqId },
+        );
+      });
+      await loadUserData(effectiveUid, "weapon");
+
+      const totalCount = charResult.count + weaponResult.count;
+      const combinedStatus = resolveCombinedStatus(
+        charResult.status,
+        weaponResult.status,
+      );
+      const addedSummary = formatAddedSummary(
+        charResult.count,
+        weaponResult.count,
+      );
+
+      if (totalCount > 0) {
+        scheduleAutoSync(effectiveUid, "抽卡记录已保存");
       }
 
-      const syncResult =
-        type === "char"
-          ? await syncCharacters(
-              effectiveUid,
-              auth.u8Token,
-              auth.provider,
-              auth.serverId,
-              { stopSeqId },
-            )
-          : await syncWeapons(
-              effectiveUid,
-              auth.u8Token,
-              auth.provider,
-              auth.serverId,
-              { stopSeqId },
-            );
+      const failedPoolsParts: string[] = [];
+      if (charResult.failedPools.length > 0) {
+        failedPoolsParts.push(`干员失败池：${charResult.failedPools.join("、")}`);
+      }
+      if (weaponResult.failedPools.length > 0) {
+        failedPoolsParts.push(`武器失败池：${weaponResult.failedPools.join("、")}`);
+      }
+      const failedPoolsText = failedPoolsParts.join("；");
 
-      await loadUserData(effectiveUid, type);
+      const reasons = Array.from(
+        new Set(
+          [charResult.failureReason, weaponResult.failureReason].filter(
+            (r): r is string => Boolean(r),
+          ),
+        ),
+      );
+      const reasonText = reasons.length > 0 ? `；原因：${reasons.join("；")}` : "";
 
-      const failedPoolsText = syncResult.failedPools.length
-        ? `失败池：${syncResult.failedPools.join("、")}`
-        : "";
-      const reasonText = syncResult.failureReason
-        ? `；原因：${syncResult.failureReason}`
-        : "";
-      const warningText = (syncResult.warnings || []).join(" ");
+      const warningText = [
+        ...(charResult.warnings || []),
+        ...(weaponResult.warnings || []),
+      ].join(" ");
 
-      if (syncResult.status === "success") {
-        if (syncResult.count > 0) {
+      if (combinedStatus === "success") {
+        if (totalCount > 0) {
           showToast(
             `${actionLabel}成功`,
-            [`新增 ${syncResult.count} 条寻访记录！`, warningText].filter(Boolean).join(" "),
+            [`${addedSummary}！`, warningText].filter(Boolean).join(" "),
           );
-          scheduleAutoSync(effectiveUid, "抽卡记录已保存");
         } else {
           showToast(
             `${actionLabel}成功`,
             [
               options?.full
                 ? "未发现新增记录。"
-                : "已经是最新的啦！如果是刚抽的话可能有延迟哦~",
+                : "干员和武器记录均已是最新啦！如果是刚抽的话可能有延迟哦~",
               warningText,
             ].filter(Boolean).join(" "),
           );
         }
-      } else if (syncResult.status === "partial_failed") {
+      } else if (combinedStatus === "partial_failed") {
         const baseMsg =
-          syncResult.count > 0
-            ? `新增 ${syncResult.count} 条记录，但存在部分分页获取失败。`
-            : "未获取到新增记录哦，且存在部分分页获取失败。";
-        if (syncResult.count > 0) {
-          scheduleAutoSync(effectiveUid, "抽卡记录已保存");
-        }
+          totalCount > 0
+            ? `${addedSummary}，但存在部分同步失败。`
+            : "未获取到新增记录，且存在部分同步失败。";
         showToast(
           `${actionLabel}部分失败`,
           [baseMsg, failedPoolsText, reasonText, warningText].filter(Boolean).join(" "),
         );
       } else {
         const failMsg =
-          syncResult.count > 0
-            ? `新增 ${syncResult.count} 条记录，但所有池都未完整成功。`
-            : "所有分页在重试 3 次后仍获取失败。";
-        if (syncResult.count > 0) {
-          scheduleAutoSync(effectiveUid, "抽卡记录已保存");
-        }
+          totalCount > 0
+            ? `${addedSummary}，但干员与武器均未完整成功。`
+            : "干员与武器同步均失败，所有分页在重试 3 次后仍获取失败。";
         showToast(
           `${actionLabel}全部失败`,
           [failMsg, failedPoolsText, reasonText, warningText].filter(Boolean).join(" "),
@@ -368,6 +451,7 @@ export const useGachaSync = () => {
     charStatistics,
     weaponStatistics,
     poolInfoById,
+    reloadPoolInfo,
     charRerunInfo,
     weaponRerunInfo,
     isSyncing,

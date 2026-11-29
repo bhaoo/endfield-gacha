@@ -16,7 +16,7 @@
   <div v-else-if="pools.length === 0" class="py-16 text-center text-muted">
     <p class="mb-2 text-4xl">🎴</p>
     <p class="text-lg font-medium">暂无角色抽卡数据</p>
-    <p class="mt-1 text-sm">请先点击「同步最新数据」获取寻访记录。</p>
+    <p class="mt-1 text-sm">请先点击左侧「同步」获取干员与武器记录。</p>
   </div>
 
   <div v-else class="flex flex-col gap-4 md:h-full md:min-h-0 md:flex-row md:overflow-hidden">
@@ -181,21 +181,28 @@
               :key="rec.name + idx"
               class="flex items-center gap-3 py-2.5"
             >
-              <!-- 头像（按 charId 匹配，缺失回退 user 图标） -->
+              <!-- 头像（按 charId 匹配元数据缓存，缺失回退 user 图标） -->
               <div class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-elevated/50">
                 <img
                   v-if="charAvatar(rec)"
                   :src="charAvatar(rec)"
                   :alt="rec.name"
+                  loading="lazy"
                   class="size-full object-cover object-top"
+                  @error="markAssetFailed('char', rec.charId)"
                 />
                 <UIcon v-else name="i-lucide-user" class="size-5 text-muted" />
               </div>
 
-              <div class="w-24 md:w-36 min-w-0 shrink-0">
+              <div class="w-32 md:w-44 min-w-0 shrink-0">
                 <p class="truncate text-sm font-medium">{{ rec.name }}</p>
-                <p v-if="isAllSubPoolsSelected && rec.poolName" class="truncate text-xs text-muted">
-                  {{ rec.poolName }}
+                <p
+                  v-if="isSubPoolType && historyPoolLabel(rec)"
+                  class="flex min-w-0 items-center gap-1 text-xs text-muted"
+                  :title="historyPoolTitle(rec)"
+                >
+                  <span class="truncate">{{ historyPoolLabel(rec) }}</span>
+                  <span v-if="rec.poolPull" class="shrink-0 tabular-nums">[{{ rec.poolPull }}]</span>
                 </p>
               </div>
 
@@ -235,13 +242,13 @@
         <p class="mt-3 text-sm">
           当前选择的账号为 <b>{{ systemLabel }}</b>，即从客户端 WebView 日志中获取寻访记录数据。
         </p>
-        <p class="mt-1 text-sm">请先在游戏内打开一次抽卡记录页，再点击「同步最新数据」。</p>
+        <p class="mt-1 text-sm">请先在游戏内打开一次抽卡记录页，再点击左侧「同步」。</p>
       </div>
 
       <div v-else class="py-16 text-center text-muted">
         <p class="mb-2 text-4xl">🎴</p>
         <p class="text-lg font-medium">暂无角色抽卡数据</p>
-        <p class="mt-1 text-sm">请先点击「同步最新数据」获取寻访记录。</p>
+        <p class="mt-1 text-sm">请先点击左侧「同步」获取干员与武器记录。</p>
       </div>
     </div>
   </div>
@@ -275,21 +282,8 @@ const POOL_IMAGE_MAP: Record<string, string> = {
   [RERUN_POOL_KEY]: specialPoolImg
 }
 
-// 角色头像预加载
-const avatarModules = import.meta.glob<string>('~/assets/images/character/*.png', {
-  eager: true,
-  query: '?url',
-  import: 'default'
-})
-
-const AVATAR_MAP: Record<string, string> = Object.fromEntries(
-  Object.entries(avatarModules).map(([path, url]) => [
-    path.split('/').pop()!.replace(/\.png$/, ''),
-    url,
-  ]),
-)
-
-const charAvatar = (rec: HistoryRecord) => (rec.charId ? AVATAR_MAP[rec.charId] || '' : '')
+const { getCharIconUrl, markAssetFailed } = useMetadata()
+const charAvatar = (rec: HistoryRecord) => getCharIconUrl(rec.charId)
 
 const { charStatistics, poolInfoById } = useGachaSync()
 const { currentUser: uid } = useUserStore()
@@ -360,10 +354,35 @@ const poolOptions = computed(() => {
   ]
 })
 
-// 重构寻访卡池名带版本后缀（如「河流的女儿#2」），版本号取自 poolInfo
+// 重构寻访卡池名带版本后缀（如「河流的女儿#2」），优先取 poolInfo.version_num，缺失回退记录内的 poolVersion
 const subPoolLabel = (s: GachaStatistics) => {
-  const versionNum = poolInfoById.value[s.poolId || '']?.version_num
+  const versionNum =
+    poolInfoById.value[s.poolId || '']?.version_num ||
+    (s.latestPoolVersion ? String(s.latestPoolVersion) : '')
   return s.poolType === RERUN_POOL_KEY && versionNum ? `${s.poolName}#${versionNum}` : s.poolName
+}
+
+const resolvePositiveVersion = (value: unknown): string => {
+  const num = Number(value)
+  return Number.isInteger(num) && num > 0 ? String(num) : ''
+}
+
+// 6★ 历史记录单条卡池名：重构寻访按记录自身复刻版本附带 #N 后缀，缺失时回退 poolInfo.version_num
+const historyPoolLabel = (rec: HistoryRecord): string => {
+  const poolName = String(rec.poolName || '').trim()
+  if (!poolName) return ''
+  if (!isRerunPoolType.value) return poolName
+
+  const versionNum =
+    resolvePositiveVersion(rec.poolVersion) ||
+    resolvePositiveVersion(poolInfoById.value[rec.poolId || '']?.version_num)
+  return versionNum ? `${poolName}#${versionNum}` : poolName
+}
+
+const historyPoolTitle = (rec: HistoryRecord): string => {
+  const label = historyPoolLabel(rec)
+  if (!label) return ''
+  return rec.poolPull ? `${label} [${rec.poolPull}]` : label
 }
 
 // 当前类型下「全部卡池」的聚合视图

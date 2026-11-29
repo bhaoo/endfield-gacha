@@ -1,4 +1,4 @@
-import { fetch } from "@tauri-apps/plugin-http";
+import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 
 type UpdateState = "idle" | "checking" | "uptodate" | "available" | "error";
@@ -27,10 +27,6 @@ export const useUpdate = () => {
   const { detect: detectPlatform } = usePlatform();
   const { updateSeenVersion } = useUserStore();
 
-  const user_agent = ref(
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.6422.112 Safari/537.36",
-  );
-
   const updateState = useState<UpdateState>("app-update-state", () => "idle");
   const latestVersion = useState<string>("app-latest-version", () => "");
   const latestReleaseUrl = useState<string>("app-latest-release-url", () => "");
@@ -57,16 +53,7 @@ export const useUpdate = () => {
     try {
       await detectPlatform();
 
-      const api = "https://api.github.com/repos/bhaoo/endfield-gacha/releases/latest";
-      const res = await fetch(api, {
-        method: "GET",
-        headers: {
-          "User-Agent": user_agent.value,
-          Accept: "application/vnd.github+json",
-        },
-      });
-      if (!res.ok) throw new Error(`请求失败: ${res.status}`);
-      const json = (await res.json()) as GitHubRelease;
+      const json = await invoke<GitHubRelease>("fetch_latest_github_release");
 
       latestVersion.value = normalizeVersion(json.tag_name || "");
       latestReleaseUrl.value =

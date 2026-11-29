@@ -61,6 +61,10 @@
       </div>
     </UCard>
 
+    <MetadataSettingsCard />
+
+    <ProxySettingsCard />
+
     <UCard>
       <template #header>
         <div class="flex items-center gap-2">

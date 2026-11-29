@@ -85,7 +85,7 @@
     >
       <template #body>
         <p class="text-sm text-gray-600 dark:text-gray-400">
-          全量同步会重新拉取当前卡池的全部记录，耗时更长，是否继续？
+          全量同步会重新拉取干员与武器卡池的全部记录，耗时更长，是否继续？
           <br/>建议仅在<b>数据异常或需要完整重建</b>时使用该功能。
         </p>
       </template>
@@ -144,11 +144,9 @@ watch(isSyncing, (v) => {
   if (!v) syncMode.value = null
 })
 
-const gachaType = computed(() => (route.path.startsWith('/weapon') ? 'weapon' : 'char'))
-
 const onSyncClick = () => {
   syncMode.value = 'latest'
-  handleSync(uid.value, gachaType.value)
+  handleSync(uid.value)
 }
 
 const onFullBackupClick = () => {
@@ -160,6 +158,6 @@ const onConfirmFullBackup = () => {
   if (isSyncing.value) return
   isFullSyncConfirmOpen.value = false
   syncMode.value = 'full'
-  handleSync(uid.value, gachaType.value, { full: true })
+  handleSync(uid.value, { full: true })
 }
 </script>
