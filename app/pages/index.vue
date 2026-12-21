@@ -112,10 +112,25 @@
               {{ percent(selectedPool.count6, selectedPool.totalPulls) }}%
             </p>
           </UCard>
-          <UCard class="text-center">
-            <p class="text-xs text-muted">平均出货</p>
+          <UCard class="relative text-center">
+            <UTooltip
+              v-if="hasUpPool"
+              :text="isUpAvgMode ? '切换查看平均出货' : '切换查看 UP 平均出货'"
+              :content="{ side: 'top', sideOffset: 4 }"
+            >
+              <button
+                type="button"
+                :aria-label="isUpAvgMode ? '切换查看平均出货' : '切换查看 UP 平均出货'"
+                :aria-pressed="isUpAvgMode"
+                class="absolute right-2 top-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-highlighted"
+                @click="showUpAvg = !showUpAvg"
+              >
+                <UIcon name="i-lucide-arrow-left-right" class="size-3.5" />
+              </button>
+            </UTooltip>
+            <p class="text-xs text-muted">{{ isUpAvgMode ? 'UP 平均出货' : '平均出货' }}</p>
             <p class="mt-1 text-2xl font-bold tabular-nums">
-              {{ avg(selectedPool.count6, selectedPool.totalPulls) }} 抽
+              {{ avg(isUpAvgMode ? upCount : selectedPool.count6, selectedPool.totalPulls) }} 抽
             </p>
           </UCard>
         </div>
@@ -258,7 +273,7 @@
 import type { GachaStatistics, HistoryRecord } from '~/types/gacha'
 import { sortHistory6Desc } from '~/utils/historySort'
 import { isSystemUid, systemUidLabel, SYSTEM_UID_CN } from '~/utils/systemAccount'
-import { POOL_NAME_MAP, SPECIAL_POOL_KEY, RERUN_POOL_KEY, JOINT_POOL_KEY, STANDARD_POOL_KEY, BEGINNER_POOL_KEY, RERUN_BIG_PITY_MAX, resolveBigPity } from '~/utils/gachaCalc'
+import { POOL_NAME_MAP, POOL_INFO_CHAR_POOL_KEYS, SPECIAL_POOL_KEY, RERUN_POOL_KEY, JOINT_POOL_KEY, STANDARD_POOL_KEY, BEGINNER_POOL_KEY, RERUN_BIG_PITY_MAX, resolveBigPity } from '~/utils/gachaCalc'
 import specialPoolImg from '~/assets/images/pool/character_special.png'
 import standardPoolImg from '~/assets/images/pool/character_standard.png'
 import beginnerPoolImg from '~/assets/images/pool/character_beginner.png'
@@ -457,6 +472,17 @@ const history6 = computed(() => selectedPool.value?.history6 || [])
 
 const offCount = computed(() => history6.value.filter((r) => isOff(r)).length)
 const newCount = computed(() => history6.value.filter((r) => !!r.isNew).length)
+const upCount = computed(() => history6.value.filter((r) => !!r.isUp).length)
+const hasUpPool = computed(() => {
+  const pool = selectedPool.value
+  if (!pool) return false
+  return (
+    (POOL_INFO_CHAR_POOL_KEYS as readonly string[]).includes(pool.poolType || '') ||
+    Boolean(pool.up6Id || pool.up6Ids?.length)
+  )
+})
+const showUpAvg = useState<boolean>('gacha-avg-pull-up-mode', () => false)
+const isUpAvgMode = computed(() => hasUpPool.value && showUpAvg.value)
 
 const isOff = (rec: HistoryRecord) => !!rec.up6Id && rec.isUp === false
 

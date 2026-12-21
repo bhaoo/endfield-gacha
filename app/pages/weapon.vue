@@ -97,10 +97,25 @@
               {{ percent(selectedPool.count6, selectedPool.totalPulls) }}%
             </p>
           </UCard>
-          <UCard class="text-center">
-            <p class="text-xs text-muted">平均出货</p>
+          <UCard class="relative text-center">
+            <UTooltip
+              v-if="hasUpPool"
+              :text="isUpAvgMode ? '切换查看全部 6★ 平均出货' : '切换查看 UP 平均出货'"
+              :content="{ side: 'top', sideOffset: 4 }"
+            >
+              <button
+                type="button"
+                :aria-label="isUpAvgMode ? '切换查看全部 6★ 平均出货' : '切换查看 UP 平均出货'"
+                :aria-pressed="isUpAvgMode"
+                class="absolute right-2 top-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-highlighted"
+                @click="showUpAvg = !showUpAvg"
+              >
+                <UIcon name="i-lucide-arrow-left-right" class="size-3.5" />
+              </button>
+            </UTooltip>
+            <p class="text-xs text-muted">{{ isUpAvgMode ? 'UP 平均出货' : '平均出货' }}</p>
             <p class="mt-1 text-2xl font-bold tabular-nums">
-              {{ avg(selectedPool.count6, selectedPool.totalPulls) }} 抽
+              {{ avg(isUpAvgMode ? upCount : selectedPool.count6, selectedPool.totalPulls) }} 抽
             </p>
           </UCard>
         </div>
@@ -396,6 +411,23 @@ const rerunLocalGap = computed(() => {
 
 const offCount = computed(() => history6.value.filter((r) => isOff(r)).length)
 const newCount = computed(() => history6.value.filter((r) => !!r.isNew).length)
+const upCount = computed(() => history6.value.filter((r) => !!r.isUp).length)
+const hasUpPool = computed(() => {
+  const pool = selectedPool.value
+  if (!pool) return false
+  if (
+    pool.poolType === WEAPON_LIMITED_POOL_TYPE ||
+    pool.poolType === WEAPON_RERUN_POOL_TYPE
+  ) {
+    return true
+  }
+  if (isAllSelected.value) {
+    return subPools.value.some((s) => Boolean(s.up6Id || s.up6Ids?.length))
+  }
+  return Boolean(pool.up6Id || pool.up6Ids?.length)
+})
+const showUpAvg = useState<boolean>('gacha-avg-pull-up-mode', () => false)
+const isUpAvgMode = computed(() => hasUpPool.value && showUpAvg.value)
 
 const isOff = (rec: HistoryRecord) => !!rec.up6Id && rec.isUp === false
 
