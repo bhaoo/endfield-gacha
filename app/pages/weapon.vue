@@ -170,7 +170,7 @@
             <div class="flex items-center justify-between">
               <h3 class="font-semibold">6★ 历史记录</h3>
               <span class="text-xs text-muted">
-                出卡 {{ history6.length }} 次 · 歪 {{ offCount }} 次 · UP {{ newCount }} 个
+                出卡 {{ history6.length }} 次 · 歪 {{ offCount }} 次 · UP {{ upCount }} 次
               </span>
             </div>
           </template>
@@ -410,7 +410,6 @@ const rerunLocalGap = computed(() => {
 })
 
 const offCount = computed(() => history6.value.filter((r) => isOff(r)).length)
-const newCount = computed(() => history6.value.filter((r) => !!r.isNew).length)
 const upCount = computed(() => history6.value.filter((r) => !!r.isUp).length)
 const hasUpPool = computed(() => {
   const pool = selectedPool.value
